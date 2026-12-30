@@ -1,0 +1,52 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-rentpilot}
+      POSTGRES_USER: ${POSTGRES_USER:-rentpilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rentpilot-local-password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-rentpilot} -d ${POSTGRES_DB:-rentpilot}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-unsafe-local-development-key}
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-True}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,backend}
+      POSTGRES_DB: ${POSTGRES_DB:-rentpilot}
+      POSTGRES_USER: ${POSTGRES_USER:-rentpilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rentpilot-local-password}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+      PAYSTACK_WEBHOOK_SECRET: ${PAYSTACK_WEBHOOK_SECRET:-}
+      PAYSTACK_CALLBACK_URL: ${PAYSTACK_CALLBACK_URL:-http://localhost:5173/billing/return}
+      RENTPILOT_STARTER_NGN: ${RENTPILOT_STARTER_NGN:-5000}
+      RENTPILOT_PROFESSIONAL_NGN: ${RENTPILOT_PROFESSIONAL_NGN:-10000}
+      RENTPILOT_BUSINESS_NGN: ${RENTPILOT_BUSINESS_NGN:-20000}
+      PAYSTACK_RENT_CALLBACK_URL: ${PAYSTACK_RENT_CALLBACK_URL:-http://localhost:5173/payments/return}
+      RENTPILOT_RENT_COMMISSION_PERCENT: ${RENTPILOT_RENT_COMMISSION_PERCENT:-2}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    environment:
+      VITE_API_URL: http://localhost:8000/api
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
